@@ -19,9 +19,8 @@ export function workbookGrading(input:GradingDriver[],focus:string,mode:GradingM
   const spread=sampleStd(referenceValues);
   const corrected=(v:number[],center:number,sd:number)=>mean(v.filter(n=>n>=center-sd&&n<=center+sd));
   const silverCorr=corrected(silver,silverAvg,silverStd),allCorr=corrected(referenceValues,avg,spread);
-  const selectedTeam=selected?teamKey(selected.team):"";
-  const knownTeam=selectedTeam && !/^(?:unknown(?: team)?|\u2014|\?|-)$/.test(selectedTeam);
-  const team=knownTeam?rows.filter(r=>teamKey(r.team)===selectedTeam):[];
+  const knownTeam=Boolean(selected?.car);
+  const team=knownTeam?rows.filter(r=>r.car===selected!.car):[];
   const teamValues=numeric(team),teamAvg=mean(teamValues),teamBest=teamValues.filter(n=>n>1).length?Math.min(...teamValues.filter(n=>n>1)):NaN;
   const pace=mode==="Race 20"?"Best 20 AVG":"Fastest lap";
   const metric=(key:string,label:string,n:number,kind:"time"|"delta"|"count"="time")=>({key,label,value:n,kind});
@@ -38,8 +37,8 @@ export function workbookGrading(input:GradingDriver[],focus:string,mode:GradingM
     metric("silverCorrected","AVG Silver corrected",silverCorr),metric("deltaSilverCorrected","Delta to AVG Silver corrected",value-silverCorr,"delta"),
     metric("std",`Standard deviation ${referenceCategory} / Platinum`,spread),metric("lower","Interval 1",avg-spread),metric("upper","Interval 2",avg+spread),
     metric("corrected",`AVG ${pace} corrected · ${referenceCategory} / Platinum`,allCorr),metric("deltaCorrected",`Delta to AVG ${pace} corrected`,value-allCorr,"delta"),
-    metric("teamCount","Number in Team",team.length||NaN,"count"),metric("teamAverage",`${pace} AVG in Team`,teamAvg),
-    metric("deltaTeamAverage","Delta to AVG in Team",value-teamAvg,"delta"),metric("teamBest",`Fastest ${pace} in Team`,teamBest),
-    metric("deltaTeamBest","Delta to fastest in Team",value-teamBest,"delta"),
+    metric("teamCount","Number in Car",team.length||NaN,"count"),metric("teamAverage",`${pace} AVG in Car`,teamAvg),
+    metric("deltaTeamAverage","Delta to AVG in Car",value-teamAvg,"delta"),metric("teamBest",`Fastest ${pace} in Car`,teamBest),
+    metric("deltaTeamBest","Delta to fastest in Car",value-teamBest,"delta"),
   ];
 }

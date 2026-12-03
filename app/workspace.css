@@ -30,6 +30,33 @@ main.new-workspace {
 .comparison-reference-legend > span { display:inline-flex; gap:5px; align-items:center; font-size:12px; }
 .comparison-reference-legend i { width:3px; height:16px; display:inline-block; }
 .comparison-lap-count { font-variant-numeric:tabular-nums; text-align:center; font-weight:600; }
+.new-workspace .summary-mini-tabs { margin-bottom:8px; }
+.new-workspace .summary-mini-tabs button { padding:6px 12px; font-size:14px !important; }
+.season-summary-mini .summary-source-controls { padding:8px 0; color:var(--muted); }
+.season-summary-mini .summary-source-controls > label { display:inline-flex; align-items:center; gap:7px; margin:8px 12px 8px 0; }
+.summary-exclusion-options { display:flex; flex-wrap:wrap; gap:8px 16px; max-height:180px; overflow:auto; padding:8px; }
+.summary-exclusion-options label { display:inline-flex; gap:6px; align-items:center; }
+.new-workspace .season-summary-mini :is(th,td) { padding:7px 9px; border-color:var(--line); }
+.new-workspace .season-summary-mini td { background:var(--panel); }
+.new-workspace .season-summary-mini .comparison-focus td { background:var(--focus-row,#e8daf7); }
+.new-workspace .season-summary-mini :is(.summaryBetter,.summaryWorse) { font-variant-numeric:tabular-nums; }
+.new-workspace .season-summary-mini .summaryBetter { color:#16864a; }
+.new-workspace .season-summary-mini .summaryWorse { color:#c13c47; }
+.season-summary-mini .tableWrap { max-height:75vh; overflow:auto; }
+.new-workspace .driver-gap-table .ghost { padding:0; border:0; color:var(--text); background:transparent; text-align:left; }
+.driver-gap-table .carNumber { margin-right:4px; }
+.cover-summary-layout { display:grid; grid-template-columns:210px minmax(0,1fr); gap:14px; margin-top:16px; align-items:start; }
+.new-workspace .cover-driver-profile { position:static; height:auto; min-height:0; width:auto; padding:14px; background:var(--panel); border:1px solid var(--line); color:var(--text); }
+.new-workspace .cover-driver-profile h3 { margin:0 0 14px; font-size:18px; }
+.cover-driver-profile dl { display:grid; grid-template-columns:1fr auto; gap:8px; }
+.cover-driver-profile dl > div { display:contents; }
+.cover-driver-profile dd { margin:0; }
+.new-workspace .cover-driver-profile p { color:var(--muted); font-size:13px !important; }
+.cover-metric-table th:first-child { min-width:280px; }
+.cover-metric-table :is(th,td):not(:first-child) { min-width:145px; text-align:center; font-variant-numeric:tabular-nums; }
+.new-workspace .cover-metric-table tbody th { position:sticky; left:0; top:auto; z-index:1; background:var(--panel); font-weight:400; }
+.new-workspace .cover-metric-table .metric-section th { position:static; font-weight:700; background:var(--panel-strong); }
+@media(max-width:900px) { .cover-summary-layout { grid-template-columns:minmax(0,1fr); } }
 .new-workspace .workspace-comparison-event .comparison-focus td { background:#e8daf7; }
 .new-workspace .workspace-comparison-event td button { color:var(--text); }
 .new-workspace.workspace-dark { --focus-row:#49385e; }

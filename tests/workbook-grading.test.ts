@@ -20,13 +20,13 @@ test("all three modes include the full field and Silver drivers beyond former ro
   assert.equal(value(rows,mode,"silverAvg"),154);assert.equal(value(rows,mode,"silverTop10"),153.5);
  }
 });
-test("category conditions are evaluated per driver and teams span multiple cars",()=>{
+test("category conditions are evaluated per driver and car comparisons stay within one car",()=>{
  const rows=[row("Focus","1","Bronze",100,"Racing A"),row("Silver A","2","Silver",102,"Racing B"),row("Gold","3","Gold",104," racing  a "),row("Platinum","4","Platinum",106,"Racing B"),row("Silver B","5","Silver",108,"Racing C")];
  assert.ok(Math.abs(value(rows,"Qualifying","std")-Math.sqrt(18))<1e-10);
  assert.equal(value(rows,"Qualifying","corrected"),103);
  for(const mode of ["Race","Race 20"] as const){assert.ok(Math.abs(value(rows,mode,"std")-Math.sqrt(2))<1e-10);assert.equal(value(rows,mode,"corrected"),104);}
- assert.equal(value(rows,"Race","teamCount"),2);assert.equal(value(rows,"Race","teamAverage"),102);
- assert.equal(value(rows,"Race","deltaTeamAverage"),-2);assert.equal(value(rows,"Race","teamBest"),100);
+ assert.equal(value(rows,"Race","teamCount"),1);assert.equal(value(rows,"Race","teamAverage"),100);
+ assert.equal(value(rows,"Race","deltaTeamAverage"),0);assert.equal(value(rows,"Race","teamBest"),100);
  assert.ok(Number.isNaN(value(rows,"Race","silverTop10")));
- const unknown=rows.map(r=>({...r,team:"Unknown team"}));assert.ok(Number.isNaN(value(unknown,"Race","teamCount")));
+ const unknown=rows.map(r=>({...r,team:"Unknown team"}));assert.equal(value(unknown,"Race","teamCount"),1);
 });

@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useState,useCallback} from "react";
 import type {AlkamelRace} from "../src/alkamel";
 import type {Lap} from "../src/models/race";
 import {compareDriversBySurname,driverIdentityKey} from "../src/models/driver-identity";
@@ -17,42 +17,46 @@ import {driverDisplayParts,displayDriverName} from "../src/models/display-driver
 import {carClassKey} from "../src/models/car-class";
 import {formatTime as time,formatNumber} from "../src/models/number-format";
 import {DriverCategory,ClassBadge} from "./driver-categories";
+import {loadQualifying} from "../src/qualifying-cache";
+import {raceGradingRows,qualifyingGradingRows} from "../src/analysis/season-summary-data";
+import SeasonSummaryTables from "./season-summary-tables";
 const metricSections=[
   {title:"Focus driver",keys:["focus"]},
   {title:"Averages and deltas",keys:["average","deltaAverage"]},
   {title:"Top 10",keys:["top10","deltaTop10"]},
   {title:"Fastest lap and sample",keys:["deltaFastest","driverCount"]},
   {title:"Overall · standard deviation and correction",keys:["std","lower","upper","corrected","deltaCorrected"]},
-  {title:"Team",keys:["teamCount","teamAverage","deltaTeamAverage","teamBest","deltaTeamBest"]},
+  {title:"Car",keys:["teamCount","teamAverage","deltaTeamAverage","teamBest","deltaTeamBest"]},
 ];
-const metricLabels:Record<string,string>={focus:"Focus time",average:"Average time",deltaAverage:"Delta to average",top10:"Top 10 average",deltaTop10:"Delta to Top 10",deltaFastest:"Delta to fastest",driverCount:"Number of drivers",std:"Standard deviation",lower:"Interval 1",upper:"Interval 2",corrected:"Corrected average",deltaCorrected:"Delta to corrected average",teamCount:"Drivers in team",teamAverage:"Team average",deltaTeamAverage:"Delta to team average",teamBest:"Fastest in team",deltaTeamBest:"Delta to fastest in team"};
+const metricLabels:Record<string,string>={focus:"Focus time",average:"Average time",deltaAverage:"Delta to average",top10:"Top 10 average",deltaTop10:"Delta to Top 10",deltaFastest:"Delta to fastest",driverCount:"Number of drivers",std:"Standard deviation",lower:"Interval 1",upper:"Interval 2",corrected:"Corrected average",deltaCorrected:"Delta to corrected average",teamCount:"Drivers in car",teamAverage:"Car average",deltaTeamAverage:"Delta to car average",teamBest:"Fastest in car",deltaTeamBest:"Delta to fastest in car"};
 function metricText(key:string,value:number){
   if(!Number.isFinite(value))return "—";
   if(key.endsWith("Count"))return String(value);
   if(key.startsWith("delta"))return `${Number(formatNumber(value,3))>0?"+":""}${formatNumber(value,3)} s`;
   return key==="std"?`${formatNumber(value,3)} s`:time(value);
 }
-const qualifyingCache=new Map<string,Promise<QualifyingLap[]>>();
-function loadQualifying(championship:string,path:string){
-  const key=championship+"|"+path;
-  let pending=qualifyingCache.get(key);
-  if(!pending){pending=download(`/api/alkamel/qualifying?${new URLSearchParams({championship,path})}`,r=>r.json() as Promise<{laps:QualifyingLap[]}>).then(r=>r.laps);
-    qualifyingCache.set(key,pending);void pending.catch(()=>qualifyingCache.delete(key));}
-  return pending;
-}
 export default function WorkspaceSeasonSummary({races,laps,driverCsv,driver,setDriver}:{races:AlkamelRace[];laps:Lap[];driverCsv:string;driver:string;setDriver:(name:string)=>void}){
   const [mode,setMode]=useState<GradingMode>("Qualifying");
+  const [section,setSection]=useState<"events"|"gap"|"metrics">("events");
+  const [excludedByEvent,setExcluded]=useState<Record<string,string[]>>({});
+  const [sessionsByEvent,setSessions]=useState<Record<string,string>>({});
+  const [qualifyingDrivers,setQualifyingDrivers]=useState<Record<string,GradingDriver[]>>({});
+  const onQualifyingRows=useCallback((id:string,rows:GradingDriver[])=>setQualifyingDrivers(p=>({...p,[id]:rows})),[]);
   const [chosenClass,setClass]=useState("LMP2");
   const classes=[...new Set(laps.map(l=>l.className))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const className=classes.includes(chosenClass)?chosenClass:classes[0]||"LMP2";
-  const drivers=[...new Set(laps.filter(l=>l.className===className).map(l=>l.driver))].sort(compareDriversBySurname);
+  const drivers=[...new Set([...laps.filter(l=>carClassKey(l.className)===carClassKey(className)).map(l=>l.driver),...races.flatMap(r=>qualifyingDrivers[r.id]||[]).filter(r=>carClassKey(r.className)===carClassKey(className)).map(r=>r.driver)])].sort(compareDriversBySurname);
   const active=drivers.includes(driver)?driver:drivers[0]||"";
   const [shownCategories,setCategories]=useState<string[]>(["Platinum","Gold","Silver","Bronze"]);
   const [cutoff,setCutoff]=useState(false),[percent,setPercent]=useState(110);
   return <section className="workspace-season-summary">
+    <div className="section-tabs summary-mini-tabs" role="tablist" aria-label="Season summary section">
+      {([['events','Events comparison'],['gap','Driver Gap'],['metrics','Metric Summary']] as const).map(([value,label])=><button key={value} role="tab" aria-selected={section===value} onClick={()=>setSection(value)}>{label}</button>)}
+    </div>
+    {section!=="metrics"&&
     <div className="section-tabs" role="tablist" aria-label="Season summary">
       {(["Qualifying","Race","Race 20"] as const).map(tab=><button key={tab} role="tab" aria-selected={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}
-    </div>
+    </div>}
     <details className="comparison-display-controls"><summary>Driver cutoff</summary><div className="workspace-lap-controls">
       <label><span><input type="checkbox" checked={cutoff} onChange={e=>setCutoff(e.target.checked)}/> Exclude times above cutoff</span><input type="number" aria-label="Cutoff percentage" min={100} max={300} value={percent} onChange={e=>setPercent(Math.max(100,Math.min(300,Number(e.target.value)||110)))}/></label>
     </div></details>
@@ -63,13 +67,12 @@ export default function WorkspaceSeasonSummary({races,laps,driverCsv,driver,setD
     </div>
     <details className="results-method"><summary>Workbook calculation rules</summary>
       <p>Qualifying uses the best recorded flying lap; Race uses the absolute best valid race lap; Race 20 uses the average of the fastest 20 valid laps, requiring all 20. Each event/session and vehicle class is independent. Category filters, Use checkboxes and cutoff remove drivers from the graph and metrics. The graph rescales to the remaining drivers.</p>
-      <p>Overall uses all included drivers. The mini-columns use Silver, Gold/Platinum and Bronze independently. Sample standard deviation and the corrected mean (within that group's own mean ±1 STDEV) use the same group as the column. Deltas compare the selected driver's time against each reference. Team includes all cars with the same published team name in this event and vehicle class; each timed driver has equal weight. Missing times are excluded from averages, not counted as zero. Top 10 requires ten numeric results.</p>
+      <p>Overall uses all included drivers. The mini-columns use Silver, Gold/Platinum and Bronze independently. Sample standard deviation and correction (within the group's own mean ±1 STDEV) use that column's group. Deltas compare the selected driver's time against each reference. Team means the selected driver's car in this event and class, including its enabled co-drivers. Missing times are excluded from averages, not counted as zero. Top 10 requires ten numeric results.</p>
     </details>
-    {!races.length?<p className="workspace-selection-note">Choose races from Load races to compare events.</p>:<div className="seasonGrid workspace-comparison-grid">{races.map(race=><ComparisonEvent key={race.id} race={race} laps={laps.filter(l=>l.sourceFile===race.sourceFile)} mode={mode} className={className} driver={active} setDriver={setDriver} driverCsv={driverCsv} shownCategories={shownCategories} cutoff={cutoff?percent:undefined}/>)}</div>}
+    {!races.length?<p className="workspace-selection-note">Choose races from Load races to compare events.</p>:section==="events"?<div className="seasonGrid workspace-comparison-grid">{races.map(race=><ComparisonEvent onQualifyingRows={onQualifyingRows} key={race.id} race={race} laps={laps.filter(l=>l.sourceFile===race.sourceFile)} mode={mode} className={className} driver={active} setDriver={setDriver} driverCsv={driverCsv} shownCategories={shownCategories} cutoff={cutoff?percent:undefined} excluded={excludedByEvent[race.id]||[]} onExclude={names=>setExcluded(p=>({...p,[race.id]:names}))} chosenSession={sessionsByEvent[race.id]||""} setSession={path=>setSessions(p=>({...p,[race.id]:path}))}/>)}</div>:<SeasonSummaryTables onQualifyingRows={onQualifyingRows} kind={section} races={races} laps={laps} mode={mode} className={className} driver={active} setDriver={setDriver} driverCsv={driverCsv} categories={shownCategories} cutoff={cutoff?percent:undefined} excluded={excludedByEvent} sessions={sessionsByEvent} setExcluded={setExcluded} setSessions={setSessions}/>}
   </section>;
 }
-function ComparisonEvent({race,laps,mode,className,driver,setDriver,driverCsv,shownCategories,cutoff}:{race:AlkamelRace;laps:Lap[];mode:GradingMode;className:string;driver:string;setDriver:(name:string)=>void;driverCsv:string;shownCategories:string[];cutoff?:number}){
-  const [chosenSession,setSession]=useState("");
+function ComparisonEvent({race,laps,mode,className,driver,setDriver,driverCsv,shownCategories,cutoff,excluded,onExclude,chosenSession,setSession,onQualifyingRows}:{race:AlkamelRace;laps:Lap[];mode:GradingMode;className:string;driver:string;setDriver:(name:string)=>void;driverCsv:string;shownCategories:string[];cutoff?:number;excluded:string[];onExclude:(names:string[])=>void;chosenSession:string;setSession:(path:string)=>void;onQualifyingRows:(id:string,rows:GradingDriver[])=>void}){
   const allSessions=race.qualifying||[];
   const defaultSessions=allSessions.filter(s=>!/Hyperpole/i.test(s.name));
   const sessions=chosenSession?allSessions.filter(s=>s.path===chosenSession):defaultSessions;
@@ -77,25 +80,23 @@ function ComparisonEvent({race,laps,mode,className,driver,setDriver,driverCsv,sh
   const [data,setData]=useState<{key:string;rows:GradingDriver[]}>();
   const [error,setError]=useState("");
   const [retry,setRetry]=useState(0);
-  const [excluded,setExcluded]=useState<string[]>([]);
   useEffect(()=>{
     if(mode!=="Qualifying")return;
     let cancelled=false;setError("");
     Promise.all(sessions.map(s=>loadQualifying(race.championship,s.path))).then(sets=>{
-      const results=qualifyingResults(sets.flat());
       // Sessions of different classes can be combined, but Hyperpole is only
       // included when explicitly selected, never folded into Qualifying.
-      const rated=applyDriverCategories(results.map(r=>({event:race.sourceFile,sourceFile:race.sourceFile,driver:r.driver,category:"Unknown"}) as Lap),driverCsv);
-      const rows=results.map((r,i)=>({driver:r.driver,car:r.car,category:rated[i].category,className:r.className,team:r.team,value:r.best??NaN,total:r.laps}));
-      if(!cancelled)setData({key:sessionKey,rows});
+      const rows=qualifyingGradingRows(sets.flat(),race.sourceFile,driverCsv);
+      if(!cancelled){setData({key:sessionKey,rows});onQualifyingRows(race.id,rows);}
     }).catch(error=>{if(!cancelled)setError(String(error));});
     return()=>{cancelled=true;};
   },[sessionKey,mode,race.championship,driverCsv,retry]);
-  const raceRows=useMemo(()=>absoluteSummaryDrivers(laps,{[laps[0]?.event||""]:20}),[laps]);
-  const rows=(mode==="Qualifying"?(data?.key===sessionKey?data.rows:[]):raceRows.map(r=>({...r,team:laps.find(l=>l.carNumber===r.car&&driverIdentityKey(l.driver)===driverIdentityKey(r.driver)&&carClassKey(l.className)===carClassKey(r.className))?.team||"",value:mode==="Race"?r.best:r.avgBest})))
+  const raceRows=useMemo(()=>raceGradingRows(laps,mode),[laps,mode]);
+  const rows=(mode==="Qualifying"?(data?.key===sessionKey?data.rows:[]):raceRows)
     .filter(r=>carClassKey(r.className)===carClassKey(className)).sort((a,b)=>(Number.isFinite(a.value)?a.value:Infinity)-(Number.isFinite(b.value)?b.value:Infinity));
   const fastest=mode==="Qualifying"?Math.min(...rows.map(r=>r.value).filter(Number.isFinite)):Math.min(...laps.filter(l=>carClassKey(l.className)===carClassKey(className)&&l.valid&&l.lapTime!==null).map(l=>l.lapTime!));
-  const discarded=(r:GradingDriver)=>excluded.includes(r.driver)||(cutoff!==undefined&&r.value>fastest*cutoff/100);
+  const isExcluded=(name:string)=>excluded.some(n=>driverIdentityKey(n)===driverIdentityKey(name));
+  const discarded=(r:GradingDriver)=>isExcluded(r.driver)||(cutoff!==undefined&&r.value>fastest*cutoff/100);
   const included=rows.filter(r=>!discarded(r)&&shownCategories.includes(r.category));
   const comparison=gradingComparison(included,driver,rows);
   const visible=rows.filter(r=>shownCategories.includes(r.category));
@@ -107,12 +108,12 @@ function ComparisonEvent({race,laps,mode,className,driver,setDriver,driverCsv,sh
     <div className="tableWrap"><table><thead><tr><th>USE / P</th><th>#</th><th>CATEGORY</th><th>CLASS</th><th>DRIVER</th><th>{mode==="Race 20"?"BEST 20 AVG":"BEST LAP"}</th><th>LAPS</th></tr></thead><tbody>{visible.map((row,i)=>{
       const colour=carColour(row.car,race.sourceFile);
       return <tr key={`${row.car}|${row.driver}`} className={`${row.driver===driver?"comparison-focus":""} ${discarded(row)?"comparison-excluded":""}`} title={discarded(row)?"Excluded from event benchmarks":undefined}>
-        <td><input type="checkbox" aria-label={`Include ${row.driver} in ${race.event}`} checked={!excluded.includes(row.driver)} onChange={()=>setExcluded(p=>p.includes(row.driver)?p.filter(n=>n!==row.driver):[...p,row.driver])}/>{rows.indexOf(row)+1}</td>
+        <td><input type="checkbox" aria-label={`Include ${row.driver} in ${race.event}`} checked={!isExcluded(row.driver)} onChange={()=>onExclude(isExcluded(row.driver)?excluded.filter(n=>driverIdentityKey(n)!==driverIdentityKey(row.driver)):[...excluded,row.driver])}/>{rows.indexOf(row)+1}</td>
         <td><span className="carNumber" style={{background:colour,color:carTextColour(colour)}}>{row.car}</span></td><td><DriverCategory category={row.category}/></td><td><ClassBadge name={row.className} proAm={laps.some(l=>l.carNumber===row.car&&l.proAm)}/></td><td><button onClick={()=>setDriver(row.driver)}><DriverName name={row.driver}/></button></td>
         <td>{time(row.value)}</td><td className="comparison-lap-count" style={{background:lapHeatColour(row.total,included.map(r=>r.total)),color:"#182536"}}>{row.total}</td>
       </tr>;
     })}</tbody></table></div>
-    <div className="tableWrap comparison-metrics-wrap"><table className="workbook-metrics"><thead><tr><th>METRIC · <DriverName name={driver}/></th>{comparison.columns.map(c=><th key={c.key} className={`metric-column-${c.key}`}>{c.label}</th>)}</tr></thead>{metricSections.map(section=><tbody key={section.title}><tr className="metric-section"><th colSpan={5}>{section.title}</th></tr>{section.title==="Team"&&<tr><td colSpan={5}><details className="team-members"><summary>{comparison.team.name?`${comparison.team.name} · ${comparison.team.cars.map(car=>`#${car}`).join(", ")} · ${comparison.team.members.length} drivers / ${comparison.team.timed} timed`:"No published team available for this driver"}</summary><ul>{comparison.team.members.map(member=><li key={`${member.car}|${member.driver}`}>#{member.car} · <DriverName name={member.driver}/> · {member.category} · {time(member.value)}</li>)}</ul><p>Current event and class; current filters apply. Average is per timed driver, including the selected driver when enabled.</p></details></td></tr>}{section.keys.map(key=><tr key={key}><th>{metricLabels[key]}</th>{comparison.columns.map(column=>{const value=column.values[key as keyof typeof column.values];return <td key={column.key} className={`metric-column-${column.key} ${key.startsWith("delta")&&Number.isFinite(value)?value<=0?"summaryBetter":"summaryWorse":""}`}>{metricText(key,value)}</td>;})}</tr>)}</tbody>)}</table></div>
+    <div className="tableWrap comparison-metrics-wrap"><table className="workbook-metrics"><thead><tr><th>METRIC · <DriverName name={driver}/></th>{comparison.columns.map(c=><th key={c.key} className={`metric-column-${c.key}`}>{c.label}</th>)}</tr></thead>{metricSections.map(section=><tbody key={section.title}><tr className="metric-section"><th colSpan={5}>{section.title}</th></tr>{section.title==="Car"&&<tr><td colSpan={5}><details className="team-members"><summary>{comparison.team.car?`Car #${comparison.team.car} · ${comparison.team.cars.map(car=>`#${car}`).join(", ")} · ${comparison.team.members.length} drivers / ${comparison.team.timed} timed`:"No car available for this driver"}</summary><ul>{comparison.team.members.map(member=><li key={`${member.car}|${member.driver}`}>#{member.car} · <DriverName name={member.driver}/> · {member.category} · {time(member.value)}</li>)}</ul><p>Same car, event and class; current filters apply. Average is per timed co-driver, including the selected driver when enabled.</p></details></td></tr>}{section.keys.map(key=><tr key={key}><th>{metricLabels[key]}</th>{comparison.columns.map(column=>{const value=column.values[key as keyof typeof column.values];return <td key={column.key} className={`metric-column-${column.key} ${key.startsWith("delta")&&Number.isFinite(value)?value<=0?"summaryBetter":"summaryWorse":""}`}>{metricText(key,value)}</td>;})}</tr>)}</tbody>)}</table></div>
   </article>;
 }
 export function ComparisonPlot({rows,focus,context}:{rows:GradingDriver[];focus:string;context:string}){

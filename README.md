@@ -31,8 +31,9 @@ An event without a qualifying CSV shows an explicit unavailable message.
 Race Analysis colours are green for clear air, blue for traffic, red for pit,
 yellow for non-green conditions, and grey/lilac for unknown air.
 
-New Season Summary contains only the event-comparison layout, with Qualifying,
-Race and Race 20 tabs and the shared selected events. Qualifying defaults to
+New Season Summary includes Events Comparison, Driver Gap and Metric Summary.
+Events Comparison and Driver Gap use Qualifying, Race and Race 20 tabs and the
+shared selected events. Qualifying defaults to
 qualifying sessions without Hyperpole; individual sessions can be chosen per
 event. Race is absolute best valid lap, and Race 20 is the absolute fastest-20
 average with a full sample required. All 27 workbook metrics appear below each
@@ -48,15 +49,25 @@ has a highlighted plot row and outlined marker.
 `src/analysis/grading-comparison.ts` calculates the full class and the three
 category cohorts independently. Overall standard deviation uses the full class;
 each correction interval uses its column's own mean and sample STDEV. Team
-metrics use all cars with the same normalized published team name in the event
-and class. The expandable team section lists its actual cars and drivers, timed
-sample count and missing results. Averages give equal weight to timed drivers;
-missing Race 20 samples are not zero. Team identity can still be resolved from
-the event context if the focus driver is filtered out, but their delta remains
-unavailable. Unknown team names are not merged. Top 10 requires ten numeric
+metrics use the selected driver's car number in the event and class, regardless
+of the other cars entered by its team. The expandable Car section lists the
+co-drivers, timed sample count and missing results. Averages give equal weight
+to timed drivers; missing Race 20 samples are not zero. Car identity can still
+be resolved from the event context if the focus driver is filtered out, but
+their delta remains unavailable. Top 10 requires ten numeric
 values. Workbook reference fixtures retain coverage for unchanged formula
 definitions; dedicated tests cover Overall/category independence, real teams,
 heat colours and plot scaling.
+Driver Gap adapts the original Comparison Drivers Season matrix: selectable
+reference, per-event gap and equal-weight mean gap, ranked with event coverage.
+Metric Summary follows Cover's row order: 13 rows each for Qualifying, Race Best
+and Race 20, event columns, driver profile and mean delta column. It uses each
+event's own validated metrics, applies all selected events to the mean, and
+ignores missing samples instead of converting them to zero. Pace positions are
+timing-derived, and the source workbook's broken references or DNF annotations
+are not treated as evidence of official retirement status. Category filters,
+cutoff, manual event exclusions and qualifying-session selections persist across
+the three views.
 Driver display uses **SURNAME**, Given name without changing identity keys.
 Car numbers use regular weight. The ALMS 2026–2027 LMP2 palette is scoped to that
 season, including newly discovered events, rather than reassigning other series'

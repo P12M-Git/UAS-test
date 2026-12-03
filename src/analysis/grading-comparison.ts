@@ -14,14 +14,12 @@ export function cohortStatistics(rows:GradingDriver[]){
   const top10=values.length>=10?average([...values].sort((a,b)=>a-b).slice(0,10)):NaN;
   return {mean,std,lower:mean-std,upper:mean+std,corrected:average(values.filter(n=>n>=mean-std&&n<=mean+std)),top10,best:values.length?Math.min(...values):NaN,count:rows.length,timed:values.length};
 }
-const teamKey=(value:string)=>value.normalize("NFKC").trim().toLocaleLowerCase().replace(/[\s\p{P}]+/gu," ").trim();
 export function gradingComparison(rows:GradingDriver[],focus:string,context:GradingDriver[]=rows){
   const sameDriver=(r:GradingDriver)=>driverIdentityKey(r.driver)===driverIdentityKey(focus);
   const focal=context.find(sameDriver),selected=rows.find(sameDriver);
   const eligible=focal?rows.filter(r=>carClassKey(r.className)===carClassKey(focal.className)):rows;
-  const key=focal?teamKey(focal.team):"";
-  const known=Boolean(key&&!/^(?:unknown(?: team)?|none|n a)$/.test(key));
-  const members=known?eligible.filter(r=>teamKey(r.team)===key):[];
+  const known=Boolean(focal?.car);
+  const members=known?eligible.filter(r=>r.car===focal!.car):[];
   const groups=[{key:"overall",label:"Overall",rows:eligible},...comparisonCategories.map(c=>({...c,rows:eligible.filter(c.matches)}))];
   const focusTime=selected?.value??NaN;
   const columns=groups.map(group=>{
@@ -33,7 +31,7 @@ export function gradingComparison(rows:GradingDriver[],focus:string,context:Grad
       driverCount:stats.count,std:stats.std,lower:stats.lower,upper:stats.upper,corrected:stats.corrected,deltaCorrected:focusTime-stats.corrected,
       teamCount:known?team.count:NaN,teamAverage:team.mean,deltaTeamAverage:focusTime-team.mean,teamBest:team.best,deltaTeamBest:focusTime-team.best}};
   });
-  return {columns,team:{name:known?focal!.team:"",members,cars:[...new Set(members.map(r=>r.car))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),timed:members.filter(r=>Number.isFinite(r.value)).length}};
+  return {columns,team:{name:focal?.team||"",car:focal?.car||"",members,cars:[...new Set(members.map(r=>r.car))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),timed:members.filter(r=>Number.isFinite(r.value)).length}};
 }
 export function lapHeatColour(value:number,values:number[]){
   const valid=values.filter(Number.isFinite);if(!Number.isFinite(value)||!valid.length)return "transparent";
